@@ -1,0 +1,2091 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="키워드 빈도, 과도한 강조 표현, 그리고 문맥적 모순 분석을 통해 답변의 거짓말 가능성을 과학적으로 분석하는 스마트 거짓말 탐지기 서비스입니다.">
+  <meta name="keywords" content="거짓말 탐지기, 언어 패턴 분석, 심리 테스트, 폴리그래프, 키워드 탐지">
+  <meta name="author" content="김영찬">
+  <title>실시간 언어 패턴 분석 기반 거짓말 탐지기</title>
+  
+  <!-- Noto Sans KR & JetBrains Mono Fonts from Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+  
+  <!-- CSS 스타일 정의 (기존 styles.css 내용 통합) -->
+  <style>
+    /* ==========================================================================
+       DESIGN SYSTEM & VARIABLES
+       ========================================================================== */
+    :root {
+      /* Colors */
+      --bg-color: #060913;
+      --panel-bg: rgba(14, 22, 40, 0.65);
+      --panel-bg-solid: #0d1527;
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-focus: rgba(0, 255, 204, 0.4);
+      
+      --text-main: #f1f5f9;
+      --text-muted: #8493a8;
+      --text-dark: #0f172a;
+
+      /* Neon Accents */
+      --color-primary: #00ffcc;
+      --color-primary-glow: rgba(0, 255, 204, 0.3);
+      --color-secondary: #8b5cf6;
+      --color-secondary-glow: rgba(139, 92, 246, 0.3);
+      
+      /* Status Colors */
+      --color-trust: #00e676;
+      --color-trust-glow: rgba(0, 230, 118, 0.2);
+      --color-suspect: #ff9100;
+      --color-suspect-glow: rgba(255, 145, 0, 0.2);
+      --color-lie: #ff1744;
+      --color-lie-glow: rgba(255, 23, 68, 0.25);
+      
+      /* Fonts */
+      --font-sans: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+
+      /* Layout */
+      --border-radius-lg: 16px;
+      --border-radius-md: 10px;
+      --border-radius-sm: 6px;
+      --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* ==========================================================================
+       BASE & RESET
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      overflow-x: hidden;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.2);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: var(--border-radius-sm);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    /* ==========================================================================
+       DYNAMIC BACKGROUNDS & DECORATIONS
+       ========================================================================== */
+    .cyber-background-grid {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background-image: 
+        linear-gradient(rgba(18, 30, 54, 0.15) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(18, 30, 54, 0.15) 1px, transparent 1px);
+      background-size: 40px 40px;
+      z-index: -2;
+      pointer-events: none;
+    }
+
+    .glow-orb {
+      position: fixed;
+      width: 50vw;
+      height: 50vh;
+      border-radius: 50%;
+      filter: blur(140px);
+      z-index: -1;
+      opacity: 0.15;
+      pointer-events: none;
+      animation: float 25s infinite alternate ease-in-out;
+    }
+
+    .glow-orb-primary {
+      background: radial-gradient(circle, var(--color-primary) 0%, transparent 70%);
+      top: -10%;
+      right: -10%;
+    }
+
+    .glow-orb-secondary {
+      background: radial-gradient(circle, var(--color-secondary) 0%, transparent 70%);
+      bottom: -10%;
+      left: -10%;
+      animation-delay: -10s;
+    }
+
+    @keyframes float {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(50px, -30px) scale(1.1); }
+      100% { transform: translate(-30px, 40px) scale(0.9); }
+    }
+
+    /* ==========================================================================
+       GLASSMORPHISM PANELS & LAYOUT UTILITIES
+       ========================================================================== */
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius-lg);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+      transition: var(--transition-smooth);
+    }
+
+    .glass-panel:hover {
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+
+    .app-container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+
+    /* ==========================================================================
+       APP HEADER
+       ========================================================================== */
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 30px;
+      padding-bottom: 15px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .header-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-icon {
+      font-size: 24px;
+      animation: pulse 2s infinite alternate;
+    }
+
+    .logo-text {
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: var(--text-main);
+    }
+
+    .accent-text {
+      color: var(--color-primary);
+      text-shadow: 0 0 10px var(--color-primary-glow);
+    }
+
+    .header-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 6px 14px;
+      border-radius: 50px;
+      border: 1px solid var(--border-color);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .pulse-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .status-online {
+      background-color: var(--color-trust);
+      box-shadow: 0 0 8px var(--color-trust);
+      animation: pulse 1.5s infinite alternate;
+    }
+
+    .status-active {
+      background-color: var(--color-suspect);
+      box-shadow: 0 0 8px var(--color-suspect);
+      animation: pulse 0.8s infinite alternate;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.4; }
+      100% { opacity: 1; }
+    }
+
+    /* ==========================================================================
+       CYBERNETIC BUTTONS
+       ========================================================================== */
+    .cyber-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 15px;
+      padding: 14px 28px;
+      border-radius: var(--border-radius-md);
+      cursor: pointer;
+      transition: var(--transition-smooth);
+      border: none;
+      outline: none;
+    }
+
+    .btn-glow-primary {
+      background: var(--color-primary);
+      color: var(--text-dark);
+      box-shadow: 0 4px 15px var(--color-primary-glow);
+    }
+
+    .btn-glow-primary:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px var(--color-primary);
+    }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .cyber-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      transform: none !important;
+      box-shadow: none !important;
+    }
+
+    .btn-arrow {
+      transition: var(--transition-smooth);
+    }
+
+    .cyber-btn:hover .btn-arrow {
+      transform: translateX(4px);
+    }
+
+    /* ==========================================================================
+       VIEW SECTIONS CONTROL
+       ========================================================================== */
+    .view-section {
+      display: none;
+      animation: fadeIn 0.4s ease-out forwards;
+    }
+
+    .view-section.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ==========================================================================
+       1. WELCOME SCREEN
+       ========================================================================== */
+    .welcome-card {
+      max-width: 780px;
+      margin: 40px auto;
+      padding: 48px;
+    }
+
+    .card-header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+
+    .main-title {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1.3;
+      margin-bottom: 12px;
+      letter-spacing: -0.5px;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 16px;
+    }
+
+    .feature-info-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      margin-bottom: 40px;
+    }
+
+    @media(min-width: 640px) {
+      .feature-info-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .feature-item {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      border-radius: var(--border-radius-md);
+      padding: 24px 20px;
+      text-align: center;
+      transition: var(--transition-smooth);
+    }
+
+    .feature-item:hover {
+      background: rgba(255, 255, 255, 0.04);
+      transform: translateY(-3px);
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .feature-icon {
+      font-size: 32px;
+      margin-bottom: 16px;
+    }
+
+    .feature-desc h3 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--text-main);
+    }
+
+    .feature-desc p {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .intro-form {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      background: rgba(0, 0, 0, 0.2);
+      padding: 30px;
+      border-radius: var(--border-radius-md);
+      border: 1px solid var(--border-color);
+    }
+
+    @media(min-width: 640px) {
+      .intro-form {
+        flex-direction: row;
+        align-items: flex-end;
+      }
+      .intro-form .input-group {
+        flex: 1;
+      }
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .input-group label {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .input-group input {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-color);
+      padding: 14px 18px;
+      border-radius: var(--border-radius-md);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      transition: var(--transition-smooth);
+    }
+
+    .input-group input:focus {
+      outline: none;
+      background: rgba(255, 255, 255, 0.07);
+      border-color: var(--color-primary);
+      box-shadow: 0 0 10px var(--color-primary-glow);
+    }
+
+    .card-footer {
+      margin-top: 40px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.2);
+      border-top: 1px solid var(--border-color);
+      padding-top: 20px;
+    }
+
+    /* ==========================================================================
+       2. INTERVIEW SCREEN
+       ========================================================================== */
+    .interview-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media(min-width: 1024px) {
+      .interview-layout {
+        grid-template-columns: 1.25fr 0.75fr;
+      }
+    }
+
+    /* Left Workspace */
+    .workspace-panel {
+      padding: 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .panel-header {
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 15px;
+    }
+
+    .progress-bar-container {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 25%;
+      background: linear-gradient(90deg, var(--color-secondary), var(--color-primary));
+      border-radius: 10px;
+      transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .progress-stats {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .progress-step-text {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--color-primary);
+      font-weight: 700;
+    }
+
+    .subject-tag {
+      font-size: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      padding: 4px 10px;
+      border-radius: var(--border-radius-sm);
+      color: var(--text-muted);
+    }
+
+    .question-container {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      background: rgba(255, 255, 255, 0.01);
+      padding: 20px;
+      border-radius: var(--border-radius-md);
+      border-left: 4px solid var(--color-secondary);
+    }
+
+    .agent-avatar {
+      font-size: 24px;
+    }
+
+    .question-bubble {
+      flex: 1;
+    }
+
+    .question-text {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .answer-container {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .answer-container textarea {
+      width: 100%;
+      min-height: 200px;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius-md);
+      padding: 20px;
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.6;
+      resize: vertical;
+      transition: var(--transition-smooth);
+    }
+
+    .answer-container textarea:focus {
+      outline: none;
+      background: rgba(0, 0, 0, 0.35);
+      border-color: var(--color-primary);
+      box-shadow: 0 0 15px var(--color-primary-glow);
+    }
+
+    .textarea-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    .counter-text {
+      font-family: var(--font-mono);
+    }
+
+    .realtime-status {
+      font-family: var(--font-mono);
+      color: var(--color-primary);
+    }
+
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--border-color);
+      padding-top: 24px;
+    }
+
+    /* Right Monitor */
+    .monitor-panel {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .monitor-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .monitor-title {
+      font-size: 15px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+    }
+
+    .monitor-mode {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      background: rgba(255, 23, 68, 0.1);
+      color: var(--color-lie);
+      border: 1px solid rgba(255, 23, 68, 0.2);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    .canvas-container {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius-md);
+      height: 180px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .canvas-container canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .realtime-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .metric-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius-md);
+      padding: 14px 10px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .metric-value .unit {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 400;
+      margin-left: 2px;
+    }
+
+    .highlight-orange { color: var(--color-suspect); }
+    .highlight-red { color: var(--color-lie); }
+
+    .sensor-logs {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .logs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      padding-bottom: 8px;
+    }
+
+    .logs-content {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.5);
+      height: 120px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      scroll-behavior: smooth;
+    }
+
+    .log-line {
+      line-height: 1.4;
+      word-break: break-all;
+    }
+
+    .system-log { color: #5c6bc0; }
+    .event-log { color: var(--color-primary); }
+    .warn-log { color: var(--color-suspect); }
+    .alert-log { color: var(--color-lie); }
+
+    /* ==========================================================================
+       3. RESULT SCREEN
+       ========================================================================== */
+    .result-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media(min-width: 1024px) {
+      .result-layout {
+        grid-template-columns: 0.8fr 1.2fr;
+      }
+    }
+
+    /* Left Result Score Card */
+    .score-card {
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 30px;
+    }
+
+    .result-badge-container {
+      background: rgba(255, 255, 255, 0.04);
+      padding: 6px 16px;
+      border-radius: 50px;
+      border: 1px solid var(--border-color);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      letter-spacing: 1px;
+      color: var(--color-primary);
+    }
+
+    .gauge-wrapper {
+      position: relative;
+      width: 220px;
+      height: 220px;
+    }
+
+    .progress-ring {
+      transform: rotate(-90deg);
+    }
+
+    .progress-ring-circle {
+      transition: stroke-dashoffset 1s ease-out;
+      stroke-linecap: round;
+    }
+
+    .gauge-center {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .final-score {
+      font-family: var(--font-mono);
+      font-size: 64px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .score-unit {
+      font-size: 16px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .verdict-container {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .verdict-status {
+      font-size: 26px;
+      font-weight: 900;
+    }
+
+    .verdict-description {
+      color: var(--text-muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .result-buttons {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .result-buttons button {
+      width: 100%;
+    }
+
+    /* Right Breakdown Report */
+    .report-card {
+      padding: 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .stats-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .stats-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stats-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .stats-content {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .stats-count {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .stats-penalty {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--color-lie);
+    }
+
+    /* Detected sections */
+    .detected-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      border-top: 1px solid var(--border-color);
+      padding-top: 20px;
+    }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+    }
+
+    .contradictions-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .no-detect-msg {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px dashed var(--border-color);
+      border-radius: var(--border-radius-md);
+      padding: 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .contradiction-item {
+      background: rgba(255, 23, 68, 0.05);
+      border: 1px solid rgba(255, 23, 68, 0.15);
+      border-radius: var(--border-radius-md);
+      padding: 16px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .contradiction-icon {
+      font-size: 18px;
+    }
+
+    .contradiction-detail h4 {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--color-lie);
+      margin-bottom: 4px;
+    }
+
+    .contradiction-detail p {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .sentence-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .analysis-item {
+      background: rgba(255, 255, 255, 0.01);
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius-md);
+      padding: 16px 20px;
+    }
+
+    .analysis-q {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--color-primary);
+      margin-bottom: 8px;
+    }
+
+    .analysis-a {
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--text-main);
+      background: rgba(0, 0, 0, 0.15);
+      padding: 12px 16px;
+      border-radius: var(--border-radius-sm);
+      border-left: 2px solid rgba(255, 255, 255, 0.1);
+      word-break: break-all;
+    }
+
+    /* Sentence Highlight colors */
+    .hl-evasive {
+      background-color: var(--color-suspect-glow);
+      border-bottom: 2px dashed var(--color-suspect);
+      padding: 2px 4px;
+      border-radius: 4px;
+      font-weight: 700;
+      color: #ffb74d;
+    }
+
+    .hl-emphasis {
+      background-color: var(--color-lie-glow);
+      border-bottom: 2px double var(--color-lie);
+      padding: 2px 4px;
+      border-radius: 4px;
+      font-weight: 700;
+      color: #ff5252;
+    }
+
+    /* ==========================================================================
+       DYNAMIC RATING THEMES
+       ========================================================================== */
+    .theme-trust {
+      --rating-color: var(--color-trust);
+      --rating-glow: var(--color-trust-glow);
+    }
+    .theme-suspect {
+      --rating-color: var(--color-suspect);
+      --rating-glow: var(--color-suspect-glow);
+    }
+    .theme-lie {
+      --rating-color: var(--color-lie);
+      --rating-glow: var(--color-lie-glow);
+    }
+
+    .verdict-status {
+      color: var(--rating-color);
+      text-shadow: 0 0 10px var(--rating-glow);
+    }
+
+    /* ==========================================================================
+       PRINT MEDIA STYLING
+       ========================================================================== */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 12pt;
+      }
+      
+      .cyber-background-grid,
+      .glow-orb,
+      .app-header,
+      .result-buttons,
+      .cyber-btn {
+        display: none !important;
+      }
+      
+      .app-container {
+        max-width: 100% !important;
+        padding: 0 !important;
+      }
+
+      .result-layout {
+        grid-template-columns: 1fr !important;
+        gap: 30px !important;
+      }
+
+      .glass-panel {
+        background: transparent !important;
+        border: 1px solid #cccccc !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        padding: 20px !important;
+      }
+
+      .progress-ring-circle {
+        stroke: #333333 !important;
+      }
+
+      .final-score {
+        color: #000000 !important;
+      }
+
+      .verdict-status {
+        color: #000000 !important;
+        text-shadow: none !important;
+      }
+
+      .stats-card {
+        border: 1px solid #cccccc !important;
+        background: transparent !important;
+      }
+
+      .stats-penalty {
+        color: #cc0000 !important;
+      }
+
+      .contradiction-item {
+        border: 1px solid #cc0000 !important;
+        background: #fff0f0 !important;
+      }
+
+      .analysis-a {
+        background: #f9f9f9 !important;
+        border: 1px solid #dddddd !important;
+        color: #333333 !important;
+      }
+
+      .hl-evasive {
+        background-color: #ffe0b2 !important;
+        border-bottom: 1px dashed #e65100 !important;
+        color: #000000 !important;
+      }
+
+      .hl-emphasis {
+        background-color: #ffcdd2 !important;
+        border-bottom: 1px double #b71c1c !important;
+        color: #000000 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Background Grid & Glowing Effects -->
+  <div class="cyber-background-grid"></div>
+  <div class="glow-orb glow-orb-primary"></div>
+  <div class="glow-orb glow-orb-secondary"></div>
+
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-logo">
+        <span class="logo-icon">⚡</span>
+        <span class="logo-text">VERITAS <span class="accent-text">POLYGRAPH</span></span>
+      </div>
+      <div class="header-badge">
+        <span class="pulse-indicator status-online"></span>
+        <span class="badge-text" id="system-status-text">SYSTEM ONLINE</span>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Welcome Screen -->
+      <section id="welcome-screen" class="view-section active">
+        <div class="welcome-card glass-panel">
+          <div class="card-header">
+            <h1 class="main-title">언어 패턴 분석 기반 거짓말 탐지 시스템</h1>
+            <p class="subtitle">키워드 빈도, 강조 표현, 문맥상 모순 감지 알고리즘을 통한 신뢰도 분석</p>
+          </div>
+          
+          <div class="feature-info-grid">
+            <div class="feature-item">
+              <div class="feature-icon">🔍</div>
+              <div class="feature-desc">
+                <h3>회피성 표현 분석</h3>
+                <p>답변을 의도적으로 피하려는 우회적 표현이나 불확실한 단어 사용 빈도를 계산합니다.</p>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">📢</div>
+              <div class="feature-desc">
+                <h3>과도한 강조 탐지</h3>
+                <p>진실함을 과시하려 쓰는 지나친 수식어와 장식적 표현을 찾아냅니다.</p>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🧩</div>
+              <div class="feature-desc">
+                <h3>문맥 모순 검증</h3>
+                <p>이전 답변과 현재 답변 사이의 논리적 충돌 및 시간/인물 모순을 감지합니다.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="intro-form">
+            <div class="input-group">
+              <label for="user-name-input">분석 대상자 성명</label>
+              <input type="text" id="user-name-input" placeholder="성명을 입력하세요 (예: 홍길동)" autocomplete="off">
+            </div>
+            <button type="button" id="start-btn" class="cyber-btn btn-glow-primary">
+              <span class="btn-text">심사 시작</span>
+              <span class="btn-arrow">→</span>
+            </button>
+          </div>
+          
+          <footer class="card-footer">
+            <p>2026130866 김영찬 • 컴퓨터공학 설계 프로젝트</p>
+          </footer>
+        </div>
+      </section>
+
+      <!-- Interview Screen -->
+      <section id="interview-screen" class="view-section">
+        <div class="interview-layout">
+          <!-- Left Panel: Interview Workspace -->
+          <div class="workspace-panel glass-panel">
+            <div class="panel-header">
+              <div class="progress-bar-container">
+                <div class="progress-bar-fill" id="interview-progress"></div>
+              </div>
+              <div class="progress-stats">
+                <span class="progress-step-text" id="current-step-indicator">질문 1 / 4</span>
+                <span class="subject-tag" id="subject-name-tag">대상자: 홍길동</span>
+              </div>
+            </div>
+
+            <div class="question-container">
+              <span class="agent-avatar">🤖</span>
+              <div class="question-bubble">
+                <p class="question-text" id="question-text">어제 무엇을 했나요?</p>
+              </div>
+            </div>
+
+            <div class="answer-container">
+              <label for="answer-textarea" class="sr-only">답변 입력창</label>
+              <textarea id="answer-textarea" placeholder="이곳에 구체적으로 답변을 작성해 주세요. 솔직하고 상세한 설명은 신뢰도를 높입니다..." autocomplete="off"></textarea>
+              
+              <div class="textarea-footer">
+                <span class="counter-text"><span id="char-count">0</span>자 (권장: 10자 이상)</span>
+                <span class="realtime-status" id="typing-status">답변 분석기 대기 중...</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <button type="button" id="prev-question-btn" class="cyber-btn btn-outline" disabled>이전 질문</button>
+              <button type="button" id="next-question-btn" class="cyber-btn btn-glow-primary">
+                <span id="next-btn-text">다음 질문</span>
+                <span class="btn-arrow">→</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Panel: Polygraph Screen & Real-time Monitor -->
+          <div class="monitor-panel glass-panel">
+            <div class="monitor-header">
+              <h2 class="monitor-title">실시간 폴리그래프 모니터</h2>
+              <span class="monitor-mode" id="live-indicator">LIVE DYNAMIC</span>
+            </div>
+            
+            <div class="canvas-container">
+              <canvas id="polygraph-canvas"></canvas>
+            </div>
+
+            <div class="realtime-metrics">
+              <div class="metric-card">
+                <span class="metric-label">타이핑 속도</span>
+                <span class="metric-value" id="typing-speed-val">0 <span class="unit">CPM</span></span>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">의심 키워드 감지</span>
+                <span class="metric-value highlight-orange" id="suspicious-count-val">0 <span class="unit">건</span></span>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">현재 스트레스 추정치</span>
+                <span class="metric-value highlight-red" id="stress-level-val">10 <span class="unit">%</span></span>
+              </div>
+            </div>
+
+            <div class="sensor-logs">
+              <div class="logs-header">실시간 탐지 센서 로그</div>
+              <div class="logs-content" id="live-sensor-logs">
+                <div class="log-line system-log">[SYSTEM] 실시간 분석 모니터 초기화 완료...</div>
+                <div class="log-line system-log">[SYSTEM] 센서 연결 확인: 정상 동작 중.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Result Screen -->
+      <section id="result-screen" class="view-section">
+        <div class="result-layout">
+          <!-- Left Column: Final Score Card -->
+          <div class="score-card glass-panel">
+            <div class="result-badge-container">
+              <span class="result-label">최종 심사 분석 보고서</span>
+            </div>
+
+            <!-- Animated Gauge Chart -->
+            <div class="gauge-wrapper">
+              <svg class="progress-ring" width="220" height="220">
+                <circle class="progress-ring-bg" stroke="rgba(255,255,255,0.05)" stroke-width="12" fill="transparent" r="90" cx="110" cy="110"/>
+                <circle class="progress-ring-circle" id="score-ring" stroke="#00ffcc" stroke-width="12" fill="transparent" r="90" cx="110" cy="110" stroke-dasharray="565.48" stroke-dashoffset="565.48"/>
+              </svg>
+              <div class="gauge-center">
+                <span class="final-score" id="final-score-val">0</span>
+                <span class="score-unit">점</span>
+              </div>
+            </div>
+
+            <div class="verdict-container">
+              <h2 class="verdict-status" id="verdict-status-title">신뢰도 높음</h2>
+              <p class="verdict-description" id="verdict-description-text">
+                제시된 답변에 회피 표현과 강조 표현이 매우 적고 일관성이 유지되었습니다. 답변의 신뢰성이 매우 높은 상태로 분석됩니다.
+              </p>
+            </div>
+
+            <div class="result-buttons">
+              <button type="button" id="print-report-btn" class="cyber-btn btn-outline">보고서 인쇄/PDF 저장</button>
+              <button type="button" id="restart-btn" class="cyber-btn btn-glow-primary">다시 심사하기</button>
+            </div>
+          </div>
+
+          <!-- Right Column: Detailed Breakdown Report -->
+          <div class="report-card glass-panel">
+            <div class="panel-header">
+              <h2>세부 분석 분석 리포트</h2>
+              <span class="subject-tag" id="report-name-tag">대상: 홍길동</span>
+            </div>
+
+            <!-- Score Stats List -->
+            <div class="stats-summary-grid">
+              <div class="stats-card">
+                <div class="stats-header">회피성 표현</div>
+                <div class="stats-content">
+                  <span class="stats-count" id="evasive-count-report">0회</span>
+                  <span class="stats-penalty" id="evasive-penalty-report">+0점</span>
+                </div>
+              </div>
+              <div class="stats-card">
+                <div class="stats-header">과도한 강조</div>
+                <div class="stats-content">
+                  <span class="stats-count" id="emphasis-count-report">0회</span>
+                  <span class="stats-penalty" id="emphasis-penalty-report">+0점</span>
+                </div>
+              </div>
+              <div class="stats-card">
+                <div class="stats-header">논리적 모순</div>
+                <div class="stats-content">
+                  <span class="stats-count" id="contradiction-count-report">0건</span>
+                  <span class="stats-penalty" id="contradiction-penalty-report">+0점</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Detailed Contradictions list -->
+            <div class="detected-section" id="contradictions-section">
+              <div class="section-title">감지된 논리적 모순</div>
+              <div class="contradictions-list" id="contradictions-list">
+                <div class="no-detect-msg">감지된 논리적 모순이 없습니다.</div>
+              </div>
+            </div>
+
+            <!-- Sentence Highlights -->
+            <div class="detected-section">
+              <div class="section-title">질문 및 답변 정밀 분석 (의심 표현 강조)</div>
+              <div class="sentence-list" id="sentence-analysis-list">
+                <!-- Appended dynamically -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- JavaScript 소스 정의 (기존 canvas-wave.js & app.js 내용 통합) -->
+  <script>
+    // ==========================================================================
+    // 1. SILENT WAVE MONITOR SIMULATOR (이전 canvas-wave.js 역할)
+    // ==========================================================================
+    (function() {
+      const PolygraphMonitor = {
+        canvas: null,
+        ctx: null,
+        animationId: null,
+        width: 0,
+        height: 0,
+        stressLevel: 10,
+        isTyping: false,
+        typingTimer: null,
+        time: 0,
+        waves: {
+          pneumo: {
+            color: '#8b5cf6',
+            amplitude: 15,
+            frequency: 0.02,
+            speed: 0.03,
+            yOffset: 0.25
+          },
+          cardio: {
+            color: '#00ffcc',
+            amplitude: 25,
+            speed: 0.05,
+            yOffset: 0.50
+          },
+          gsr: {
+            color: '#ff9100',
+            amplitude: 10,
+            frequency: 0.01,
+            speed: 0.015,
+            yOffset: 0.75
+          }
+        },
+
+        init(canvasId) {
+          this.canvas = document.getElementById(canvasId);
+          if (!this.canvas) return;
+          this.ctx = this.canvas.getContext('2d');
+          this.resize();
+          window.addEventListener('resize', () => this.resize());
+          this.start();
+        },
+
+        resize() {
+          const container = this.canvas.parentElement;
+          this.width = container.clientWidth;
+          this.height = container.clientHeight;
+          const dpr = window.devicePixelRatio || 1;
+          this.canvas.width = this.width * dpr;
+          this.canvas.height = this.height * dpr;
+          this.ctx.scale(dpr, dpr);
+          this.canvas.style.width = `${this.width}px`;
+          this.canvas.style.height = `${this.height}px`;
+        },
+
+        setStressLevel(percentage) {
+          this.stressLevel = Math.max(0, Math.min(100, percentage));
+          this.waves.pneumo.amplitude = 15 + (this.stressLevel * 0.15);
+          this.waves.pneumo.speed = 0.03 + (this.stressLevel * 0.0004);
+          this.waves.cardio.speed = 0.05 + (this.stressLevel * 0.0006);
+          this.waves.cardio.amplitude = 25 + (this.stressLevel * 0.15);
+          this.waves.gsr.color = this.stressLevel > 60 ? '#ff1744' : (this.stressLevel > 30 ? '#ff9100' : '#00e676');
+          this.waves.gsr.amplitude = 10 + (this.stressLevel * 0.3);
+        },
+
+        setTypingActive(active) {
+          this.isTyping = active;
+          if (active) {
+            if (this.typingTimer) clearTimeout(this.typingTimer);
+            this.typingTimer = setTimeout(() => {
+              this.isTyping = false;
+            }, 1000);
+          }
+        },
+
+        triggerSpike() {
+          let currentStress = this.stressLevel;
+          this.setStressLevel(Math.min(100, currentStress + 25));
+          setTimeout(() => {
+            let decayInterval = setInterval(() => {
+              if (this.stressLevel > currentStress) {
+                this.setStressLevel(this.stressLevel - 2);
+              } else {
+                clearInterval(decayInterval);
+              }
+            }, 100);
+          }, 2000);
+        },
+
+        start() {
+          const render = () => {
+            this.draw();
+            this.time += 1;
+            this.animationId = requestAnimationFrame(render);
+          };
+          render();
+        },
+
+        stop() {
+          if (this.animationId) {
+            cancelAnimationFrame(this.animationId);
+          }
+        },
+
+        getECGValue(x, t, speedMultiplier) {
+          const frequencyK = 0.015;
+          const timeVal = (t * speedMultiplier - x * frequencyK) % (2 * Math.PI);
+          const cycle = timeVal < 0 ? timeVal + 2 * Math.PI : timeVal;
+          let val = 0;
+          if (cycle >= 0.5 && cycle < 1.0) {
+            val = 0.15 * Math.sin((cycle - 0.5) * Math.PI / 0.5);
+          } else if (cycle >= 1.2 && cycle < 1.3) {
+            val = -0.1 * Math.sin((cycle - 1.2) * Math.PI / 0.1);
+          } else if (cycle >= 1.3 && cycle < 1.45) {
+            val = 1.0 * Math.sin((cycle - 1.3) * Math.PI / 0.15);
+          } else if (cycle >= 1.45 && cycle < 1.6) {
+            val = -0.35 * Math.sin((cycle - 1.45) * Math.PI / 0.15);
+          } else if (cycle >= 2.0 && cycle < 2.6) {
+            val = 0.3 * Math.sin((cycle - 2.0) * Math.PI / 0.6);
+          }
+          if (this.isTyping && Math.random() > 0.4) {
+            val += (Math.random() - 0.5) * 0.08 * (this.stressLevel / 10);
+          }
+          return val;
+        },
+
+        draw() {
+          const ctx = this.ctx;
+          ctx.clearRect(0, 0, this.width, this.height);
+          ctx.strokeStyle = 'rgba(18, 30, 54, 0.25)';
+          ctx.lineWidth = 1;
+          const gridOffset = (this.time * 0.5) % 30;
+          for (let x = -gridOffset; x < this.width; x += 30) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, this.height);
+            ctx.stroke();
+          }
+          for (let y = 30; y < this.height; y += 30) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(this.width, y);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, this.height * 0.35); ctx.lineTo(this.width, this.height * 0.35);
+          ctx.moveTo(0, this.height * 0.65); ctx.lineTo(this.width, this.height * 0.65);
+          ctx.stroke();
+
+          this.drawWave(
+            (x) => {
+              const w = this.waves.pneumo;
+              return Math.sin(this.time * w.speed + x * w.frequency) * w.amplitude +
+                     Math.sin(this.time * 0.08 + x * 0.05) * 3;
+            },
+            this.waves.pneumo.yOffset,
+            this.waves.pneumo.color
+          );
+
+          this.drawWave(
+            (x) => {
+              const w = this.waves.cardio;
+              const ecg = this.getECGValue(x, this.time, w.speed);
+              return ecg * w.amplitude;
+            },
+            this.waves.cardio.yOffset,
+            this.waves.cardio.color,
+            2
+          );
+
+          this.drawWave(
+            (x) => {
+              const w = this.waves.gsr;
+              return Math.sin(this.time * w.speed + x * w.frequency) * w.amplitude +
+                     Math.cos(this.time * 0.005 + x * 0.003) * (w.amplitude * 0.5);
+            },
+            this.waves.gsr.yOffset,
+            this.waves.gsr.color
+          );
+        },
+
+        drawWave(yFunc, yOffsetMultiplier, color, lineWidth = 1.5) {
+          const ctx = this.ctx;
+          const centerY = this.height * yOffsetMultiplier;
+          ctx.beginPath();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lineWidth;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.shadowBlur = 4;
+          ctx.shadowColor = color;
+          for (let x = 0; x < this.width; x += 2) {
+            const y = centerY + yFunc(x);
+            if (x === 0) {
+              ctx.moveTo(x, y);
+            } else {
+              ctx.lineTo(x, y);
+            }
+          }
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+      };
+      window.PolygraphMonitor = PolygraphMonitor;
+    })();
+
+    // ==========================================================================
+    // 2. POLYGRAPH ENGINE & CONTROL SYSTEM (이전 app.js 역할)
+    // ==========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      const QUESTIONS = [
+        "어제 무엇을 했나요?",
+        "최근에 가장 기억에 남는 일은 무엇인가요?",
+        "최근 일주일 동안 누구를 만났나요?",
+        "오늘 아침에 무엇을 먹었나요?"
+      ];
+
+      const EVASIVE_KEYWORDS = [
+        "잘 모르겠습니다", "기억이 안 납니다", "기억 안 나요", "기억이 안나요", 
+        "기억 안 납니다", "확실하지 않습니다", "확실치 않습니다", "확실하지 않아요", 
+        "잘 모르겠네요", "모르겠습니다", "모르겠네요", "기억이 잘", "아마도", 
+        "글쎄요", "글쎄", "어쩌면", "음..."
+      ];
+
+      const EMPHASIS_KEYWORDS = [
+        "진짜로", "진짜", "정말로", "정말", "절대로", "절대", 
+        "맹세코", "맹세하고", "확실히", "분명히"
+      ];
+
+      let appState = {
+        userName: "피심사자",
+        currentStep: 0,
+        answers: ["", "", "", ""],
+        typingTimes: [],
+        typingSpeed: 0,
+        stressLevel: 10,
+        detectedKeywords: {
+          evasive: [],
+          emphasis: []
+        },
+        contradictions: [],
+        finalScore: 0
+      };
+
+      const welcomeScreen = document.getElementById('welcome-screen');
+      const interviewScreen = document.getElementById('interview-screen');
+      const resultScreen = document.getElementById('result-screen');
+      const userNameInput = document.getElementById('user-name-input');
+      const startBtn = document.getElementById('start-btn');
+      const interviewProgress = document.getElementById('interview-progress');
+      const currentStepIndicator = document.getElementById('current-step-indicator');
+      const subjectNameTag = document.getElementById('subject-name-tag');
+      const questionText = document.getElementById('question-text');
+      const answerTextarea = document.getElementById('answer-textarea');
+      const charCount = document.getElementById('char-count');
+      const typingStatus = document.getElementById('typing-status');
+      const prevQuestionBtn = document.getElementById('prev-question-btn');
+      const nextQuestionBtn = document.getElementById('next-question-btn');
+      const nextBtnText = document.getElementById('next-btn-text');
+
+      const typingSpeedVal = document.getElementById('typing-speed-val');
+      const suspiciousCountVal = document.getElementById('suspicious-count-val');
+      const stressLevelVal = document.getElementById('stress-level-val');
+      const liveSensorLogs = document.getElementById('live-sensor-logs');
+      const systemStatusText = document.getElementById('system-status-text');
+      const liveIndicator = document.getElementById('live-indicator');
+
+      const finalScoreVal = document.getElementById('final-score-val');
+      const scoreRing = document.getElementById('score-ring');
+      const verdictStatusTitle = document.getElementById('verdict-status-title');
+      const verdictDescriptionText = document.getElementById('verdict-description-text');
+      const reportNameTag = document.getElementById('report-name-tag');
+      const printReportBtn = document.getElementById('print-report-btn');
+      const restartBtn = document.getElementById('restart-btn');
+
+      const evasiveCountReport = document.getElementById('evasive-count-report');
+      const evasivePenaltyReport = document.getElementById('evasive-penalty-report');
+      const emphasisCountReport = document.getElementById('emphasis-count-report');
+      const emphasisPenaltyReport = document.getElementById('emphasis-penalty-report');
+      const contradictionCountReport = document.getElementById('contradiction-count-report');
+      const contradictionPenaltyReport = document.getElementById('contradiction-penalty-report');
+      const contradictionsList = document.getElementById('contradictions-list');
+      const sentenceAnalysisList = document.getElementById('sentence-analysis-list');
+
+      // Initialize Polygraph Canvas
+      if (window.PolygraphMonitor) {
+        window.PolygraphMonitor.init('polygraph-canvas');
+      }
+
+      startBtn.addEventListener('click', () => {
+        const name = userNameInput.value.trim();
+        if (!name) {
+          alert('성명을 입력해 주세요.');
+          userNameInput.focus();
+          return;
+        }
+        
+        appState.userName = name;
+        subjectNameTag.textContent = `대상자: ${name}`;
+        reportNameTag.textContent = `대상자: ${name}`;
+        
+        switchView(welcomeScreen, interviewScreen);
+        
+        appState.currentStep = 0;
+        appState.answers = ["", "", "", ""];
+        loadQuestion(0);
+        
+        addSensorLog(`심사 시작: 피심사자 [${name}] 바이오 센서 보정 완료.`, 'event-log');
+        addSensorLog(`질문 1 송출: "${QUESTIONS[0]}"`, 'system-log');
+        
+        systemStatusText.textContent = "RECORDING DATA";
+        systemStatusText.parentElement.firstElementChild.className = "pulse-indicator status-active";
+        liveIndicator.textContent = "ANALYST ACTIVE";
+      });
+
+      function switchView(fromScreen, toScreen) {
+        fromScreen.classList.remove('active');
+        toScreen.classList.add('active');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function loadQuestion(stepIndex) {
+        appState.currentStep = stepIndex;
+        const progressPercent = ((stepIndex + 1) / QUESTIONS.length) * 100;
+        interviewProgress.style.width = `${progressPercent}%`;
+        currentStepIndicator.textContent = `질문 ${stepIndex + 1} / ${QUESTIONS.length}`;
+        questionText.textContent = QUESTIONS[stepIndex];
+        answerTextarea.value = appState.answers[stepIndex];
+        charCount.textContent = appState.answers[stepIndex].length;
+        
+        prevQuestionBtn.disabled = (stepIndex === 0);
+        if (stepIndex === QUESTIONS.length - 1) {
+          nextBtnText.textContent = "최종 분석 결과 보기";
+        } else {
+          nextBtnText.textContent = "다음 질문";
+        }
+        answerTextarea.focus();
+        evaluateRealtimeMetrics();
+      }
+
+      prevQuestionBtn.addEventListener('click', () => {
+        appState.answers[appState.currentStep] = answerTextarea.value;
+        if (appState.currentStep > 0) {
+          addSensorLog(`이전 질문 이동: 질문 ${appState.currentStep}`, 'system-log');
+          loadQuestion(appState.currentStep - 1);
+        }
+      });
+
+      nextQuestionBtn.addEventListener('click', () => {
+        const text = answerTextarea.value.trim();
+        if (text.length < 5) {
+          alert("신뢰성 있는 분석을 위해 최소 5자 이상 작성해 주세요.");
+          answerTextarea.focus();
+          return;
+        }
+
+        appState.answers[appState.currentStep] = answerTextarea.value;
+        
+        if (appState.currentStep < QUESTIONS.length - 1) {
+          addSensorLog(`질문 ${appState.currentStep + 1} 완료. 답변 길이: ${text.length}자.`, 'event-log');
+          addSensorLog(`질문 ${appState.currentStep + 2} 송출: "${QUESTIONS[appState.currentStep + 1]}"`, 'system-log');
+          loadQuestion(appState.currentStep + 1);
+        } else {
+          addSensorLog(`모든 답변 수집 완료. 심층 연역식 모순 검증 시작...`, 'event-log');
+          processFinalReport();
+        }
+      });
+
+      answerTextarea.addEventListener('input', () => {
+        const text = answerTextarea.value;
+        charCount.textContent = text.length;
+        
+        const now = Date.now();
+        appState.typingTimes.push(now);
+        appState.typingTimes = appState.typingTimes.filter(t => now - t < 4000);
+        
+        if (appState.typingTimes.length > 1) {
+          const durationSeconds = (now - appState.typingTimes[0]) / 1000;
+          if (durationSeconds > 0.5) {
+            appState.typingSpeed = Math.round((appState.typingTimes.length / durationSeconds) * 60);
+          }
+        } else {
+          appState.typingSpeed = 0;
+        }
+        
+        if (window.PolygraphMonitor) {
+          window.PolygraphMonitor.setTypingActive(true);
+        }
+        evaluateRealtimeMetrics();
+      });
+
+      function evaluateRealtimeMetrics() {
+        const text = answerTextarea.value;
+        typingSpeedVal.innerHTML = `${appState.typingSpeed} <span class="unit">CPM</span>`;
+        
+        let evasiveMatchCount = 0;
+        let emphasisMatchCount = 0;
+        
+        EVASIVE_KEYWORDS.forEach(kw => {
+          const regex = new RegExp(escapeRegExp(kw), 'g');
+          const matches = text.match(regex);
+          if (matches) evasiveMatchCount += matches.length;
+        });
+
+        EMPHASIS_KEYWORDS.forEach(kw => {
+          const regex = new RegExp(escapeRegExp(kw), 'g');
+          const matches = text.match(regex);
+          if (matches) emphasisMatchCount += matches.length;
+        });
+
+        const totalKeywords = evasiveMatchCount + emphasisMatchCount;
+        suspiciousCountVal.innerHTML = `${totalKeywords} <span class="unit">건</span>`;
+
+        let calculatedStress = 10;
+        calculatedStress += (evasiveMatchCount * 12);
+        calculatedStress += (emphasisMatchCount * 8);
+        
+        if (appState.typingSpeed > 380) {
+          calculatedStress += Math.min(25, (appState.typingSpeed - 380) * 0.1);
+        } else if (appState.typingSpeed > 10 && appState.typingSpeed < 60) {
+          calculatedStress += 15;
+        }
+        
+        calculatedStress = Math.min(100, calculatedStress);
+        appState.stressLevel = calculatedStress;
+        stressLevelVal.innerHTML = `${Math.round(calculatedStress)} <span class="unit">%</span>`;
+
+        if (window.PolygraphMonitor) {
+          window.PolygraphMonitor.setStressLevel(calculatedStress);
+        }
+
+        if (totalKeywords > 0) {
+          typingStatus.textContent = `주의: 의심 키워드 감지됨 (${totalKeywords})`;
+          typingStatus.style.color = 'var(--color-suspect)';
+          
+          if (totalKeywords > (appState.lastTotalKeywords || 0)) {
+            if (window.PolygraphMonitor) window.PolygraphMonitor.triggerSpike();
+            addSensorLog(`[센서 경보] 의심 패턴 탐지됨 - 스트레스 수치 급상승`, 'alert-log');
+          }
+        } else {
+          typingStatus.textContent = "실시간 스트레스 센서 작동 중...";
+          typingStatus.style.color = 'var(--color-primary)';
+        }
+        appState.lastTotalKeywords = totalKeywords;
+      }
+
+      function escapeRegExp(string) {
+        return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function addSensorLog(msg, typeClass = 'system-log') {
+        const timeStr = new Date().toLocaleTimeString('ko-KR', { hour12: false });
+        const logLine = document.createElement('div');
+        logLine.className = `log-line ${typeClass}`;
+        logLine.textContent = `[${timeStr}] ${msg}`;
+        
+        liveSensorLogs.appendChild(logLine);
+        liveSensorLogs.scrollTop = liveSensorLogs.scrollHeight;
+        
+        while (liveSensorLogs.children.length > 50) {
+          liveSensorLogs.removeChild(liveSensorLogs.firstChild);
+        }
+      }
+
+      function processFinalReport() {
+        appState.detectedKeywords.evasive = [];
+        appState.detectedKeywords.emphasis = [];
+        appState.contradictions = [];
+        appState.finalScore = 0;
+
+        let evasiveTotal = 0;
+        let emphasisTotal = 0;
+
+        appState.answers.forEach((ans, idx) => {
+          EVASIVE_KEYWORDS.forEach(kw => {
+            const regex = new RegExp(escapeRegExp(kw), 'g');
+            const matches = ans.match(regex);
+            if (matches) {
+              evasiveTotal += matches.length;
+              appState.detectedKeywords.evasive.push({
+                questionIndex: idx,
+                word: kw,
+                count: matches.length
+              });
+            }
+          });
+
+          EMPHASIS_KEYWORDS.forEach(kw => {
+            const regex = new RegExp(escapeRegExp(kw), 'g');
+            const matches = ans.match(regex);
+            if (matches) {
+              emphasisTotal += matches.length;
+              appState.detectedKeywords.emphasis.push({
+                questionIndex: idx,
+                word: kw,
+                count: matches.length
+              });
+            }
+          });
+        });
+
+        const a0 = appState.answers[0];
+        const a1 = appState.answers[1];
+        const a2 = appState.answers[2];
+        const a3 = appState.answers[3];
+
+        // CONTRADICTION RULE 1: 대인(Contact) 모순
+        const deniesMeeting = (
+          a2.includes("아무도 안 만") || 
+          a2.includes("아무도 만나지") || 
+          a2.includes("혼자 있었") || 
+          a2.includes("혼자 였") || 
+          a2.includes("혼자였") ||
+          a2.includes("아무도 없었") || 
+          a2.includes("만난 사람이 없") ||
+          a2.includes("집에 혼자")
+        );
+
+        const mentionsPeople = (
+          a0.includes("친구") || a0.includes("부모") || a0.includes("가족") || 
+          a0.includes("철수") || a0.includes("영희") || a0.includes("길동") ||
+          a0.includes("민수") || a0.includes("선생님") || a0.includes("지인") ||
+          a0.includes("동료") || a0.includes("선배") || a0.includes("후배") ||
+          a0.includes("만났") || a0.includes("사람들과") || a0.includes("사람을") ||
+          a1.includes("친구") || a1.includes("부모") || a1.includes("가족") ||
+          a1.includes("철수") || a1.includes("영희") || a1.includes("길동") ||
+          a1.includes("선생님") || a1.includes("지인") || a1.includes("동료") ||
+          a1.includes("만났") || a1.includes("사람들과") || a1.includes("사람을") ||
+          a3.includes("친구") || a3.includes("가족") || a3.includes("부모님") || a3.includes("사람들과")
+        );
+
+        if (deniesMeeting && mentionsPeople) {
+          appState.contradictions.push({
+            type: "대인 접촉 모순 (Interpersonal Contradiction)",
+            description: "질문 3('누구를 만났나요?')에서는 아무도 만나지 않았다고 했으나, 다른 질문 답변에서 특정 대인 관계 지표('친구', '가족', '만났음' 등)가 감지되어 진술의 일관성이 훼손되었습니다.",
+            penalty: 20
+          });
+        }
+
+        // CONTRADICTION RULE 2: 장소/행적(Location) 모순
+        const claimsStayingHome = (
+          a0.includes("집에만") || 
+          a0.includes("집에 있었") || 
+          a0.includes("집콕") || 
+          a0.includes("집에서 쉬") || 
+          a0.includes("아무것도 안") || 
+          a0.includes("아무것도 하지") || 
+          a0.includes("잠만 잤")
+        );
+
+        const mentionsOutsideLocations = (
+          a0.includes("영화관") || a0.includes("식당") || a0.includes("마트") || 
+          a0.includes("학교") || a0.includes("회사") || a0.includes("카페") || 
+          a0.includes("공원") || a0.includes("노래방") || a0.includes("술집") || 
+          a0.includes("외식") || a0.includes("피시방") || a0.includes("PC방") ||
+          a0.includes("백화점") || a0.includes("쇼핑몰") || a0.includes("출근") ||
+          a1.includes("어제") && (a1.includes("영화관") || a1.includes("식당") || a1.includes("마트") || a1.includes("카페") || a1.includes("밖"))
+        );
+
+        if (claimsStayingHome && mentionsOutsideLocations) {
+          appState.contradictions.push({
+            type: "동선 및 행적 모순 (Location Contradiction)",
+            description: "질문 1('어제 무엇을 했나요?')에서는 하루 종일 집에 있었거나 아무것도 하지 않았다고 답했으나, 다른 문맥 혹은 해당 답변에서 특정 실외 장소('식당', '영화관', '카페' 등) 또는 외부 활동 행적이 동시에 언급되어 물리적 위치 충돌이 감지되었습니다.",
+            penalty: 20
+          });
+        }
+
+        // CONTRADICTION RULE 3: 자체 모순 언어 접속사
+        let clauseContradictionFound = false;
+        appState.answers.forEach((ans, idx) => {
+          if (
+            ans.includes("하지만 사실은") || 
+            ans.includes("솔직히 말하면 사실") ||
+            ans.includes("사실은 아니") ||
+            ans.includes("생각해보니") ||
+            ans.includes("아니 사실은")
+          ) {
+            clauseContradictionFound = true;
+          }
+        });
+
+        if (clauseContradictionFound) {
+          appState.contradictions.push({
+            type: "설명 번복 지표 (Statement Revision)",
+            description: "진술 중간에 '사실은', '생각해보니' 등 기존 발언을 수정하거나 번복하려는 언어적 수정 장치가 감지되어 진술 수정 시도 가중치가 부과되었습니다.",
+            penalty: 20
+          });
+        }
+
+        const evasivePenalty = evasiveTotal * 5;
+        const emphasisPenalty = emphasisTotal * 5;
+        let contradictionPenalty = 0;
+        appState.contradictions.forEach(c => contradictionPenalty += c.penalty);
+
+        let rawScore = evasivePenalty + emphasisPenalty + contradictionPenalty;
+        appState.finalScore = Math.min(100, Math.max(0, rawScore));
+
+        if (window.PolygraphMonitor) {
+          window.PolygraphMonitor.stop();
+        }
+        renderFinalResults(evasiveTotal, evasivePenalty, emphasisTotal, emphasisPenalty, contradictionPenalty);
+        switchView(interviewScreen, resultScreen);
+      }
+
+      function renderFinalResults(evasiveCount, evasivePenalty, emphasisCount, emphasisPenalty, contradictionPenalty) {
+        finalScoreVal.textContent = appState.finalScore;
+        const radius = 90;
+        const circumference = 2 * Math.PI * radius;
+        const offset = circumference - (appState.finalScore / 100) * circumference;
+        
+        let themeClass = 'theme-trust';
+        let title = '신뢰도 높음';
+        let description = `${appState.userName}님의 답변을 분석한 결과, 회피성 언어 사용이나 강조어의 빈도가 매우 안정적이며, 진술 간 논리적 충돌이 발견되지 않았습니다. 답변의 신뢰성이 매우 높은 상태로 분석됩니다.`;
+        let strokeColor = '#00e676';
+
+        if (appState.finalScore > 60) {
+          themeClass = 'theme-lie';
+          title = '거짓말 가능성 높음';
+          description = `답변 속 다수의 인지적 회피성 단어 및 신빙성을 주장하는 과도한 강조 표현이 발견되었으며, 특히 진술 간 시공간적, 대인 접촉적 모순이 드러나 거짓말 가능성이 매우 높은 상태로 판별됩니다.`;
+          strokeColor = '#ff1744';
+        } else if (appState.finalScore > 30) {
+          themeClass = 'theme-suspect';
+          title = '의심 가능성 있음';
+          description = `진술에 일관성이 완벽하지 않거나 특정 사안에 대해 우회적으로 답변하려는 징후(예: '기억 안 납니다' 등)가 빈번히 나타납니다. 면밀한 확인 또는 추가 조사가 권장됩니다.`;
+          strokeColor = '#ff9100';
+        }
+
+        resultScreen.className = `view-section active ${themeClass}`;
+        scoreRing.style.strokeDashoffset = offset;
+        scoreRing.style.stroke = strokeColor;
+        
+        verdictStatusTitle.textContent = title;
+        verdictDescriptionText.textContent = description;
+
+        evasiveCountReport.textContent = `${evasiveCount}회`;
+        evasivePenaltyReport.textContent = `+${evasivePenalty}점`;
+        emphasisCountReport.textContent = `${emphasisCount}회`;
+        emphasisPenaltyReport.textContent = `+${emphasisPenalty}점`;
+        
+        const cCount = appState.contradictions.length;
+        contradictionCountReport.textContent = `${cCount}건`;
+        contradictionPenaltyReport.textContent = `+${contradictionPenalty}점`;
+
+        contradictionsList.innerHTML = '';
+        if (appState.contradictions.length === 0) {
+          const emptyDiv = document.createElement('div');
+          emptyDiv.className = 'no-detect-msg';
+          emptyDiv.textContent = '감지된 논리적 모순이 없습니다.';
+          contradictionsList.appendChild(emptyDiv);
+        } else {
+          appState.contradictions.forEach(c => {
+            const item = document.createElement('div');
+            item.className = 'contradiction-item';
+            item.innerHTML = `
+              <span class="contradiction-icon">⚠️</span>
+              <div class="contradiction-detail">
+                <h4>${c.type} (점수 가중치: +${c.penalty}점)</h4>
+                <p>${c.description}</p>
+              </div>
+            `;
+            contradictionsList.appendChild(item);
+          });
+        }
+
+        sentenceAnalysisList.innerHTML = '';
+        appState.answers.forEach((ans, idx) => {
+          const item = document.createElement('div');
+          item.className = 'analysis-item';
+          
+          let highlightedAnswer = escapeHTML(ans);
+          const sortedEvasive = [...EVASIVE_KEYWORDS].sort((a,b) => b.length - a.length);
+          const sortedEmphasis = [...EMPHASIS_KEYWORDS].sort((a,b) => b.length - a.length);
+
+          const evasivePlaceholders = [];
+          const emphasisPlaceholders = [];
+
+          sortedEvasive.forEach((kw, kwIdx) => {
+            const regex = new RegExp(escapeRegExp(kw), 'g');
+            if (regex.test(highlightedAnswer)) {
+              const placeholder = `___EV_PLACEHOLDER_${kwIdx}___`;
+              evasivePlaceholders.push({ placeholder, kw });
+              highlightedAnswer = highlightedAnswer.replace(regex, placeholder);
+            }
+          });
+
+          sortedEmphasis.forEach((kw, kwIdx) => {
+            const regex = new RegExp(escapeRegExp(kw), 'g');
+            if (regex.test(highlightedAnswer)) {
+              const placeholder = `___EM_PLACEHOLDER_${kwIdx}___`;
+              emphasisPlaceholders.push({ placeholder, kw });
+              highlightedAnswer = highlightedAnswer.replace(regex, placeholder);
+            }
+          });
+
+          evasivePlaceholders.forEach(p => {
+            highlightedAnswer = highlightedAnswer.replace(new RegExp(p.placeholder, 'g'), `<span class="hl-evasive">${p.kw}</span>`);
+          });
+
+          emphasisPlaceholders.forEach(p => {
+            highlightedAnswer = highlightedAnswer.replace(new RegExp(p.placeholder, 'g'), `<span class="hl-emphasis">${p.kw}</span>`);
+          });
+
+          item.innerHTML = `
+            <div class="analysis-q">Q${idx + 1}. ${QUESTIONS[idx]}</div>
+            <div class="analysis-a">${highlightedAnswer}</div>
+          `;
+          sentenceAnalysisList.appendChild(item);
+        });
+      }
+
+      function escapeHTML(text) {
+        return text
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#039;");
+      }
+
+      printReportBtn.addEventListener('click', () => {
+        window.print();
+      });
+
+      restartBtn.addEventListener('click', () => {
+        appState.userName = "피심사자";
+        appState.answers = ["", "", "", ""];
+        appState.typingSpeed = 0;
+        appState.stressLevel = 10;
+        appState.contradictions = [];
+        appState.finalScore = 0;
+        userNameInput.value = '';
+
+        liveSensorLogs.innerHTML = `
+          <div class="log-line system-log">[SYSTEM] 실시간 분석 모니터 초기화 완료...</div>
+          <div class="log-line system-log">[SYSTEM] 센서 연결 확인: 정상 동작 중.</div>
+        `;
+
+        systemStatusText.textContent = "SYSTEM ONLINE";
+        systemStatusText.parentElement.firstElementChild.className = "pulse-indicator status-online";
+        liveIndicator.textContent = "LIVE DYNAMIC";
+
+        if (window.PolygraphMonitor) {
+          window.PolygraphMonitor.stop();
+          window.PolygraphMonitor.setStressLevel(10);
+        }
+        switchView(resultScreen, welcomeScreen);
+      });
+    });
+  </script>
+</body>
+</html>
